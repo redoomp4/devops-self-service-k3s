@@ -1,0 +1,51 @@
+@startuml
+title Activity Diagram UC-02 - Self-Service AI Coding Terkendali (Hermes + Antigravity CLI)
+
+|Developer / DevOps|
+start
+:Memilih model/sesi AI (/model, /resume, /new);
+:Mengirim perintah /code <instruksi coding>;
+
+|Hermes Bot|
+:Memvalidasi User ID dan memeriksa Antigravity_LOCK;
+
+if (Lock concurrency=1 tersedia?) then (YA)
+  :Mengunci antrean eksekusi;
+  :Membuat branch Git terisolasi (ai/*);
+
+  |Antigravity CLI (agy)|
+  :Membaca repository dan menjalankan tugas coding;
+  :Menghasilkan perubahan kode pada branch ai/*;
+
+  |Hermes Bot|
+  :Menjalankan validasi kode (py_compile / git status);
+  :Melepas lock dan mengirim ringkasan ke Telegram;
+
+  |Developer / DevOps|
+  :Meninjau hasil perubahan;
+  :Mengirim /approve push:ai/* dan konfirmasi 1/2;
+
+  if (Konfirmasi disetujui (Balas 1)?) then (YA)
+    |Hermes Bot|
+    :Melakukan git push branch ai/* ke GitLab;
+
+    |Developer / DevOps|
+    :Menerima notifikasi branch berhasil di-push;
+  else (TIDAK)
+    |Hermes Bot|
+    :Membatalkan proses push;
+
+    |Developer / DevOps|
+    :Menerima konfirmasi pembatalan;
+  endif
+
+else (TIDAK)
+  |Hermes Bot|
+  :Menolak task karena proses coding lain sedang berjalan;
+
+  |Developer / DevOps|
+  :Melihat pesan concurrency=1 aktif;
+endif
+
+stop
+@enduml

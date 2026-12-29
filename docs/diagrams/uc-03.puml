@@ -1,0 +1,30 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam actorStyle awesome
+
+actor "Developer" as Dev
+actor "DevOps Engineer" as Ops
+actor "GitLab CI/CD & K3s" as Pipeline
+
+rectangle "UC-03\nOtomatisasi Pipeline CI/CD & Approval Production" {
+    usecase "Membuat Repo Baru (/newrepo) atau Push Kode ke GitLab" as C1
+    usecase "Menjalankan Validasi Source, Build & Test Container" as C2
+    usecase "Mengirim Image ke Docker Registry" as C3
+    usecase "Deploy & Verifikasi Otomatis ke Namespace Dev" as C4
+    usecase "Mengirim Notifikasi Status Pipeline ke Telegram" as C5
+    usecase "Mengecek Status Pipeline (/pipelines)" as C6
+    usecase "Menyetujui Deploy Production (/deploy-prod)" as C7
+    usecase "Deploy & Verifikasi pada Namespace Production (K3s)" as C8
+}
+
+Dev --> C1
+Ops --> C6
+Ops --> C7
+
+Pipeline --> C2
+Pipeline --> C3
+Pipeline --> C4
+Pipeline --> C5
+Pipeline --> C8
+@enduml

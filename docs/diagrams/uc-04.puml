@@ -1,0 +1,27 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam actorStyle awesome
+
+actor "DevOps Engineer" as Ops
+actor "Hermes Bot & K3s" as Sistem
+
+rectangle "UC-04\nPengendalian Operasional & Rollback Terkonfirmasi" {
+    usecase "Mengirim Perintah Restart (/restart <ns> <deploy>)" as D1
+    usecase "Mengirim Perintah Rollback (/approve rollback-dev)" as D2
+    usecase "Memeriksa Allowlist Namespace (dev / production)" as D3
+    usecase "Meminta Konfirmasi Interaktif (Balas 1 / 2)" as D4
+    usecase "Menjalankan Rolling Restart / Rollout Undo di K3s" as D5
+    usecase "Menjelajah & Mengunduh File Aman (/files, /getfile)" as D6
+    usecase "Memblokir Path Traversal & Secret Denylist" as D7
+}
+
+Ops --> D1
+Ops --> D2
+Ops --> D6
+
+Sistem --> D3
+Sistem --> D4
+Sistem --> D5
+Sistem --> D7
+@enduml

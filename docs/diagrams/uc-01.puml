@@ -1,0 +1,27 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam actorStyle awesome
+
+actor "DevOps Engineer" as Admin
+actor "Hermes Bot & K3s" as Sistem
+
+rectangle "UC-01\nAutentikasi & Monitoring Cluster via Telegram" {
+    usecase "Mengirim Perintah (/start, /status, /pods, /logs, /alerts)" as A1
+    usecase "Memvalidasi Admin User ID (Allowlist)" as A2
+    usecase "Memvalidasi Format & Parameter (RFC 1123)" as A3
+    usecase "Mengambil Status Node, Pod & Log K3s" as A4
+    usecase "Mengambil Daftar Alert Aktif Prometheus" as A5
+    usecase "Menampilkan Hasil Monitoring di Telegram" as A6
+    usecase "Menolak Akses Pengguna Tidak Terdaftar" as A7
+}
+
+Admin --> A1
+Admin --> A6
+
+Sistem --> A2
+Sistem --> A3
+Sistem --> A4
+Sistem --> A5
+Sistem --> A7
+@enduml

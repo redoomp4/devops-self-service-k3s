@@ -1,0 +1,43 @@
+@startuml
+title Activity Diagram UC-01 - Autentikasi & Monitoring Cluster melalui Telegram Bot
+
+|DevOps Engineer|
+start
+:Membuka Telegram (@Devops_Controller_bot);
+:Mengirim perintah monitoring (/status, /pods, /logs, /alerts);
+
+|Hermes Bot|
+:Menerima pesan dan memeriksa Admin User ID;
+
+if (User ID terdaftar di allowlist?) then (YA)
+  :Memvalidasi sintaks dan parameter (RFC 1123);
+
+  if (Parameter valid?) then (YA)
+    |K3s & Prometheus|
+    :Menjalankan kubectl / query Prometheus API;
+    :Mengembalikan data status node, pod, log, atau alert;
+
+    |Hermes Bot|
+    :Memformat output (chunking <= 3900 karakter);
+    :Mengirim hasil ke Telegram;
+
+    |DevOps Engineer|
+    :Melihat informasi kondisi cluster & monitoring;
+  else (TIDAK)
+    |Hermes Bot|
+    :Mengirim pesan format perintah tidak valid;
+
+    |DevOps Engineer|
+    :Melihat pesan kesalahan input;
+  endif
+
+else (TIDAK)
+  |Hermes Bot|
+  :Menolak permintaan dan mengirim pesan akses ditolak;
+
+  |DevOps Engineer|
+  :Menerima notifikasi penolakan akses;
+endif
+
+stop
+@enduml

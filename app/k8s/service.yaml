@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-webapp-ha-service
+  labels:
+    app: devops-webapp-ha
+spec:
+  type: ClusterIP
+  selector:
+    app: devops-webapp-ha
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: devops-webapp-ha-pdb
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: devops-webapp-ha

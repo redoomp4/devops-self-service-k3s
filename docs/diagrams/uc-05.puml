@@ -1,0 +1,25 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam actorStyle awesome
+
+actor "DevOps Engineer" as Ops
+actor "Monitoring Stack" as Mon
+
+rectangle "UC-05\nMonitoring Infrastruktur & Alerting Realtime" {
+    usecase "Mengumpulkan Metrik Node, Pod & Container" as E1
+    usecase "Mengevaluasi Alert Rules (CPU, RAM, Node, CrashLoop)" as E2
+    usecase "Mengelompokkan & Mengirim Alert ke Telegram" as E3
+    usecase "Menerima Notifikasi Alert Realtime di Telegram" as E4
+    usecase "Mengakses Dashboard Grafana melalui Tailscale" as E5
+    usecase "Menampilkan Visualisasi Metrik Infrastruktur" as E6
+}
+
+Ops --> E4
+Ops --> E5
+
+Mon --> E1
+Mon --> E2
+Mon --> E3
+Mon --> E6
+@enduml

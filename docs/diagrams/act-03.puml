@@ -1,0 +1,58 @@
+@startuml
+title Activity Diagram UC-03 - Otomatisasi Pipeline GitLab CI/CD & Approval Production
+
+|Developer|
+start
+:Mengembangkan kode aplikasi;
+:Melakukan push ke branch main GitLab;
+
+|GitLab CI/CD & Runner|
+:Menjalankan stage source-validate;
+:Menjalankan stage build-image (Docker);
+:Menjalankan stage test-app (/healthz smoke test);
+
+if (Validasi, build & test berhasil?) then (YA)
+  :Menjalankan stage push-image ke Registry;
+  :Menjalankan stage deploy-dev ke K3s;
+
+  |K3s Cluster|
+  :Memperbarui Deployment, Service, PDB & HPA di namespace dev;
+  :Memastikan Pod Ready dan endpoint /healthz OK;
+
+  |GitLab CI/CD & Runner|
+  :Menjalankan stage verify-dev;
+  :Mengirim notifikasi SUCCESS (dev) ke Telegram;
+
+  |DevOps Engineer (Telegram)|
+  :Menerima notifikasi dan mengecek /pipelines;
+
+  if (Approve deploy ke production (/deploy-prod)?) then (YA)
+    :Mengirim perintah /deploy-prod;
+
+    |GitLab CI/CD & Runner|
+    :Memicu manual job deploy-production;
+
+    |K3s Cluster|
+    :Memperbarui workload pada namespace production;
+
+    |GitLab CI/CD & Runner|
+    :Menjalankan verify-production & notifikasi PRODUCTION LIVE;
+
+    |DevOps Engineer (Telegram)|
+    :Menerima notifikasi Production Live;
+  else (TIDAK)
+    |DevOps Engineer (Telegram)|
+    :Menahan rilis pada lingkungan dev;
+  endif
+
+else (TIDAK)
+  |GitLab CI/CD & Runner|
+  :Menghentikan pipeline;
+  :Mengirim notifikasi FAILED ke Telegram;
+
+  |DevOps Engineer (Telegram)|
+  :Menerima notifikasi kegagalan untuk troubleshooting;
+endif
+
+stop
+@enduml

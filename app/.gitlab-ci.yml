@@ -1,0 +1,178 @@
+stages:
+  - source
+  - build
+  - test
+  - push
+  - deploy
+  - verify
+  - notify
+  - rollback
+
+variables:
+  IMAGE_NAME: "$REGISTRY_URL/devops-bootcamp/devops-webapp-ha-$ADINUSA_USERNAME"
+  IMAGE_TAG: "$CI_COMMIT_SHORT_SHA"
+
+# Reusable Telegram sender (IPv4 + retry for flaky NAT networks)
+.telegram: &telegram
+  - |
+    tg_send() {
+      curl -4 -fsS --retry 3 --retry-delay 3 --max-time 25 \
+        -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+        --data-urlencode "chat_id=${TELEGRAM_ADMIN_USER_ID}" \
+        --data-urlencode "text=$1" >/dev/null || echo "WARN: Telegram notification failed"
+    }
+
+# 1. Source Validation
+source-validate:
+  stage: source
+  script:
+    - test -f Dockerfile && test -f index.html && test -f entrypoint.sh
+    - test -f k8s/deployment.yaml && test -f k8s/service.yaml && test -f k8s/hpa.yaml
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - kubectl apply --dry-run=client -f k8s/deployment.yaml
+    - kubectl apply --dry-run=client -f k8s/service.yaml
+    - kubectl apply --dry-run=client -f k8s/hpa.yaml
+
+# 2. Build Image
+build-image:
+  stage: build
+  needs: ["source-validate"]
+  retry:
+    max: 1
+    when: [script_failure, runner_system_failure]
+  script:
+    - DOCKER_BUILDKIT=0 docker build -t "$IMAGE_NAME:$IMAGE_TAG" -t "$IMAGE_NAME:latest" .
+
+# 3. Automated Test
+test-app:
+  stage: test
+  needs: ["build-image"]
+  script:
+    - grep -q "DevOps Automation" index.html
+    - docker image inspect "$IMAGE_NAME:$IMAGE_TAG" >/dev/null
+    - CID=$(docker run -d --rm "$IMAGE_NAME:$IMAGE_TAG")
+    - sleep 2
+    - docker exec "$CID" wget -qO- http://127.0.0.1/healthz | grep -q ok
+    - docker stop "$CID"
+
+# 4. Push Image to Registry
+push-image:
+  stage: push
+  needs: ["test-app"]
+  retry:
+    max: 1
+    when: [script_failure, runner_system_failure]
+  before_script:
+    - echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY_URL" -u "$REGISTRY_USER" --password-stdin
+  script:
+    - docker push "$IMAGE_NAME:$IMAGE_TAG"
+    - docker push "$IMAGE_NAME:latest"
+
+# 5. Deploy (Dev automatic, Production manual approval gate)
+deploy-dev:
+  stage: deploy
+  needs: ["push-image"]
+  only:
+    - main
+  script:
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - sed "s|IMAGE_PLACEHOLDER|$IMAGE_NAME:$IMAGE_TAG|g" k8s/deployment.yaml | kubectl apply -n dev -f -
+    - kubectl apply -n dev -f k8s/service.yaml
+    - kubectl apply -n dev -f k8s/hpa.yaml
+
+deploy-production:
+  stage: deploy
+  needs: ["push-image"]
+  when: manual
+  allow_failure: true   # manual gate that does not block dev verification/notification
+  only:
+    - main
+  script:
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - sed "s|IMAGE_PLACEHOLDER|$IMAGE_NAME:$IMAGE_TAG|g" k8s/deployment.yaml | kubectl apply -n production -f -
+    - kubectl apply -n production -f k8s/service.yaml
+    - kubectl apply -n production -f k8s/hpa.yaml
+
+# 6. Verification & Health Check
+verify-dev:
+  stage: verify
+  needs: ["deploy-dev"]
+  only:
+    - main
+  script:
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - kubectl rollout status deployment/devops-webapp-ha -n dev --timeout=180s
+    - SVC_IP=$(kubectl get svc devops-webapp-ha-service -n dev -o jsonpath='{.spec.clusterIP}')
+    - curl -fsS "http://${SVC_IP}/healthz"
+    - kubectl get hpa devops-webapp-ha-hpa -n dev
+
+verify-production:
+  stage: verify
+  needs: ["deploy-production"]
+  only:
+    - main
+  script:
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - kubectl rollout status deployment/devops-webapp-ha -n production --timeout=180s
+    - SVC_IP=$(kubectl get svc devops-webapp-ha-service -n production -o jsonpath='{.spec.clusterIP}')
+    - curl -fsS "http://${SVC_IP}/healthz"
+    - kubectl get hpa devops-webapp-ha-hpa -n production
+
+# 7. Telegram Notifications
+notify-telegram-success:
+  stage: notify
+  needs: ["verify-dev"]
+  when: on_success
+  only:
+    - main
+  script:
+    - *telegram
+    - tg_send "[GitLab CI/CD] SUCCESS (dev) ${CI_PROJECT_PATH} @ ${CI_COMMIT_SHORT_SHA}
+      Commit - ${CI_COMMIT_TITLE}
+      Production siap di-approve - kirim /deploy-prod di Telegram
+      Pipeline - ${CI_PIPELINE_URL}"
+
+notify-telegram-production:
+  stage: notify
+  needs: ["verify-production"]
+  when: on_success
+  only:
+    - main
+  script:
+    - *telegram
+    - tg_send "[GitLab CI/CD] PRODUCTION LIVE ${CI_PROJECT_PATH} @ ${CI_COMMIT_SHORT_SHA}
+      Pipeline - ${CI_PIPELINE_URL}"
+
+notify-telegram-failure:
+  stage: notify
+  needs:
+    - job: source-validate
+    - job: build-image
+    - job: test-app
+    - job: push-image
+    - job: deploy-dev
+    - job: verify-dev
+  when: on_failure
+  only:
+    - main
+  script:
+    - *telegram
+    - tg_send "[GitLab CI/CD] FAILED ${CI_PROJECT_PATH} @ ${CI_COMMIT_SHORT_SHA}
+      Pipeline - ${CI_PIPELINE_URL}"
+
+# 8. Rollback (Manual Safety Gate)
+rollback-dev:
+  stage: rollback
+  when: manual
+  script:
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - kubectl rollout undo deployment/devops-webapp-ha -n dev
+    - kubectl rollout status deployment/devops-webapp-ha -n dev --timeout=120s
+
+rollback-production:
+  stage: rollback
+  when: manual
+  script:
+    - export KUBECONFIG="$KUBE_CONFIG"
+    - kubectl rollout undo deployment/devops-webapp-ha -n production
+    - kubectl rollout status deployment/devops-webapp-ha -n production --timeout=120s

@@ -1,0 +1,17 @@
+[Unit]
+Description=Hermes DevOps Control Center Telegram Bot
+After=network-online.target k3s.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=student
+Group=student
+WorkingDirectory=/home/student/hermes-devops-center
+ExecStart=/usr/bin/python3 /home/student/hermes-devops-center/bot.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

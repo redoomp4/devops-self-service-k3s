@@ -1,0 +1,44 @@
+@startuml
+title Activity Diagram UC-04 - Pengendalian Operasional Cluster & Rollback Terkonfirmasi
+
+|DevOps Engineer|
+start
+:Mengirim perintah /restart <ns> <deploy> atau /approve rollback-dev;
+
+|Hermes Bot|
+:Memvalidasi User ID dan allowlist namespace (dev/production);
+
+if (Namespace diizinkan?) then (YA)
+  :Menyimpan status aksi dan meminta konfirmasi (Balas 1 atau 2);
+
+  |DevOps Engineer|
+  :Memilih konfirmasi 1 (Setuju) atau 2 (Batal);
+
+  if (Konfirmasi = 1?) then (YA)
+    |K3s Cluster|
+    :Menjalankan kubectl rollout restart atau rollout undo;
+    :Memastikan Pod baru kembali Running dan Ready;
+
+    |Hermes Bot|
+    :Mengirim hasil eksekusi ke Telegram;
+
+    |DevOps Engineer|
+    :Melihat konfirmasi aksi berhasil;
+  else (TIDAK)
+    |Hermes Bot|
+    :Membatalkan aksi dengan aman;
+
+    |DevOps Engineer|
+    :Menerima pesan aksi dibatalkan;
+  endif
+
+else (TIDAK)
+  |Hermes Bot|
+  :Menolak perintah karena namespace di luar allowlist (mis. kube-system);
+
+  |DevOps Engineer|
+  :Menerima pesan penolakan keamanan;
+endif
+
+stop
+@enduml

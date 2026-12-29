@@ -1,0 +1,28 @@
+@startuml
+title Activity Diagram UC-05 - Monitoring Infrastruktur & Alerting Realtime ke Telegram
+
+|K3s Cluster (Node & Pod)|
+start
+:Menjalankan workload aplikasi, node-exporter & kube-state-metrics;
+
+|Prometheus|
+:Melakukan scrape metrik setiap 15 detik;
+:Menyimpan data time-series (retensi 24 jam);
+:Mengevaluasi alert rules (NodeDown, HighCPU, HighMemory, CrashLoop);
+
+if (Metrik melewati ambang batas alert?) then (YA)
+  |Alertmanager|
+  :Menerima dan mengelompokkan alert;
+  :Mengirim notifikasi realtime ke Telegram Bot API;
+
+  |DevOps Engineer|
+  :Menerima notifikasi alert di Telegram;
+  :Membuka dashboard Grafana via Tailscale (http://<TAILSCALE_IP>:3000);
+  :Menganalisis grafik CPU, RAM & kondisi Pod;
+else (TIDAK)
+  |DevOps Engineer|
+  :Memantau kondisi normal melalui Grafana atau /status di Telegram;
+endif
+
+stop
+@enduml

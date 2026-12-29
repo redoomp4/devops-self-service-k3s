@@ -1,0 +1,29 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam actorStyle awesome
+
+actor "Developer / DevOps" as User
+actor "Hermes & Antigravity CLI" as AI
+
+rectangle "UC-02\nSelf-Service AI Coding Terkendali" {
+    usecase "Memilih Model & Sesi AI (/model, /resume, /new)" as B1
+    usecase "Mengirim Instruksi Coding (/code <task>)" as B2
+    usecase "Memeriksa Lock Eksekusi (concurrency=1)" as B3
+    usecase "Membuat Branch Terisolasi (ai/*)" as B4
+    usecase "Menjalankan Antigravity CLI (agy -p)" as B5
+    usecase "Memvalidasi Hasil Perubahan Kode" as B6
+    usecase "Menyetujui Push Branch (/approve push:ai/*)" as B7
+    usecase "Mengirim Branch ke GitLab Repository" as B8
+}
+
+User --> B1
+User --> B2
+User --> B7
+
+AI --> B3
+AI --> B4
+AI --> B5
+AI --> B6
+AI --> B8
+@enduml
